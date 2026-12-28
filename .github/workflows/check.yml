@@ -7,10 +7,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 6
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
       - run: python -m pip install -r requirements.txt
@@ -20,5 +20,14 @@ jobs:
         run: |
           id=$(docker run -d -p 127.0.0.1:8000:8000 inventory-lab)
           trap 'docker rm -f "$id"' EXIT
-          curl -fsS --retry 8 --retry-connrefused --retry-delay 1 http://127.0.0.1:8000/ | grep 'Network Manager'
+          for attempt in {1..30}; do
+            if curl -fs --max-time 2 http://127.0.0.1:8000/ -o dashboard.html; then
+              break
+            fi
+            sleep 1
+          done
+          if ! grep -q 'Network Manager' dashboard.html; then
+            docker logs "$id"
+            exit 1
+          fi
           curl -fsS http://127.0.0.1:8000/api/inventory | grep 'Core RJ'
